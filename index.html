@@ -1,0 +1,162 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f5f7fb">
+<title>34일 배달 정산</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:#f5f7fb;color:#182230;font-family:Arial,sans-serif;max-width:700px;margin:auto}
+h1{font-size:25px}
+.card{background:white;border:1px solid #ddd;border-radius:16px;padding:16px;margin:12px 0}
+.stats,.grid,.weekgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:#f1f4f8;padding:12px;border-radius:12px}
+.stat b{display:block;font-size:20px;margin-top:5px}
+input[type=number]{width:100%;padding:12px;margin-top:5px;border:1px solid #ccd3df;border-radius:10px;font-size:16px}
+label{font-size:13px;color:#667085}
+.dayhead{display:flex;justify-content:space-between;margin-bottom:12px}
+.date{font-weight:bold}
+.total{font-size:22px;font-weight:bold;margin-top:12px}
+.muted{font-size:12px;color:#788394}
+button{padding:11px;border:0;border-radius:10px;background:#e8edf5;font-weight:bold}
+.primary{background:#2463eb;color:white}
+.week{border-top:1px solid #eee;padding:12px 0}
+.weekgrid{font-size:13px;margin-top:8px}
+.weekgrid b{display:block;margin-top:4px}
+</style>
+</head>
+<body>
+<h1>🏍️ 34일 배달 정산</h1>
+<p class="muted">2026.12.10 ~ 2027.01.12</p>
+
+<section class="card">
+<h3>전체 현황</h3>
+<div class="stats">
+<div class="stat">총수입<b id="allTotal">0원</b></div>
+<div class="stat">배달 건수<b id="allCount">0건</b></div>
+<div class="stat">목표 달성<b id="goals">0일</b></div>
+<div class="stat">기록 날짜<b id="recorded">0/34일</b></div>
+</div>
+<p class="muted">하루 목표: 20만원 이상 또는 50건 이상</p>
+</section>
+
+<div id="days"></div>
+
+<section class="card">
+<h3>📊 주간 정산</h3>
+<div id="weeks"></div>
+</section>
+
+<section class="card">
+<h3>💾 백업 및 복원</h3>
+<button class="primary" onclick="backup()">백업 저장</button>
+<label><button>백업 불러오기</button>
+<input type="file" accept=".json" onchange="restore(event)" hidden></label>
+<button onclick="clearAll()">전체 초기화</button>
+</section>
+
+<script>
+const dates=Array.from({length:34},(_,i)=>new Date(2026,11,10+i));
+const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const won=n=>Math.round(n||0).toLocaleString('ko-KR')+'원';
+const days=['일','월','화','수','목','금','토'];
+const ranges=[[0,5],[6,12],[13,19],[20,26],[27,33]];
+let data={};
+try{data=JSON.parse(localStorage.getItem('delivery34')||'{}')}catch(e){}
+
+function save(){
+localStorage.setItem('delivery34',JSON.stringify(data));
+render();
+}
+function update(k,f,v){
+data[k]=data[k]||{};
+data[k][f]=f==='rest'?v:Number(v)||0;
+save();
+}
+function removeDay(k){
+if(confirm('이 날짜 기록을 삭제할까요?')){
+delete data[k];save();
+}
+}
+function makeDay(d,i){
+let k=key(d),v=data[k]||{};
+return `<section class="card">
+<div class="dayhead">
+<div><div class="date">${d.getMonth()+1}월 ${d.getDate()}일 (${days[d.getDay()]})</div><div class="muted">DAY ${i+1}</div></div>
+<div class="muted" id="goal-${k}"></div>
+</div>
+<div class="grid">
+<div><label>기본수입</label><input type="number" inputmode="numeric" placeholder="0" value="${v.base||''}" onchange="update('${k}','base',this.value)"></div>
+<div><label>미션비</label><input type="number" inputmode="numeric" placeholder="0" value="${v.mission||''}" onchange="update('${k}','mission',this.value)"></div>
+<div><label>건프모</label><input type="number" inputmode="numeric" placeholder="0" value="${v.promo||''}" onchange="update('${k}','promo',this.value)"></div>
+<div><label>배달 건수</label><input type="number" inputmode="numeric" placeholder="0" value="${v.count||''}" onchange="update('${k}','count',this.value)"></div>
+</div>
+<div class="total" id="total-${k}">0원</div>
+<div class="muted">오늘의 총수입</div>
+<p><label><input type="checkbox" ${v.rest?'checked':''} onchange="update('${k}','rest',this.checked)"> 휴식일</label></p>
+<button onclick="removeDay('${k}')">이 날짜 삭제</button>
+</section>`;
+}
+function render(){
+document.getElementById('days').innerHTML=dates.map(makeDay).join('');
+let total=0,count=0,goals=0,recorded=0;
+dates.forEach(d=>{
+let k=key(d),v=data[k]||{};
+let t=(+v.base||0)+(+v.mission||0)+(+v.promo||0);
+let c=+v.count||0;
+total+=t;count+=c;
+if(t>=200000||c>=50)goals++;
+if(Object.keys(v).length)recorded++;
+document.getElementById('total-'+k).textContent=won(t);
+document.getElementById('goal-'+k).textContent=(t>=200000||c>=50)?'🎯 목표 달성':(v.rest?'휴식일':'');
+});
+document.getElementById('allTotal').textContent=won(total);
+document.getElementById('allCount').textContent=count+'건';
+document.getElementById('goals').textContent=goals+'일';
+document.getElementById('recorded').textContent=recorded+'/34일';
+
+document.getElementById('weeks').innerHTML=ranges.map((r,i)=>{
+let a=0,m=0,p=0,c=0,rest=0,record=0;
+for(let j=r[0];j<=r[1];j++){
+let v=data[key(dates[j])]||{};
+a+=+v.base||0;m+=+v.mission||0;p+=+v.promo||0;c+=+v.count||0;
+if(v.rest)rest++;
+if(Object.keys(v).length)record++;
+}
+let s=dates[r[0]],e=dates[r[1]];
+return `<div class="week"><b>${i+1}주차 · ${s.getMonth()+1}/${s.getDate()} ~ ${e.getMonth()+1}/${e.getDate()}</b>
+<div class="weekgrid">
+<div>기본수입<b>${won(a)}</b></div>
+<div>미션비<b>${won(m)}</b></div>
+<div>건프모<b>${won(p)}</b></div>
+<div>총수입<b>${won(a+m+p)}</b></div>
+<div>배달 건수<b>${c}건</b></div>
+<div>기록 / 휴식<b>${record}일 / ${rest}일</b></div>
+</div></div>`;
+}).join('');
+}
+function backup(){
+let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+let a=document.createElement('a');
+a.href=URL.createObjectURL(blob);
+a.download='배달정산백업.json';
+a.click();
+}
+function restore(e){
+let f=e.target.files[0];if(!f)return;
+let r=new FileReader();
+r.onload=()=>{
+try{data=JSON.parse(r.result);save();alert('복원 완료')}
+catch(e){alert('파일 오류')}
+};
+r.readAsText(f);
+}
+function clearAll(){
+if(confirm('전체 기록을 삭제할까요?')){data={};save()}
+}
+render();
+</script>
+</body>
+</html>
